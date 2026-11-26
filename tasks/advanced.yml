@@ -1,68 +1,294 @@
 ---
 # "A1 Expand Filesystem" "Ensures that all of the SD card is available" \
-# TODO: see if we can figure out whether or not this changes
-- name: Expand root filesystem 
-  ansible.builtin.command: raspi-config nonint do_expand_rootfs
-  notify: Reboot 
-  when: raspi_config_expand_filesystem
-  tags: 
-  - raspi_config:advanced:expand_filesystem
-
-# "A4 Network Interface Names" "Enable/disable predictable network i/f names" \
-- name: Get current status of predictable network names
-  ansible.builtin.command: raspi-config nonint get_net_names
-  register: net_names_status
-  changed_when: false
+# One-way boolean Option: there is no disabling Change_Task. The Check_Task
+# prints "<can_expand> <free_bytes>": the get_can_expand output (0 means the
+# root partition is the last one and can grow) and the unallocated bytes after
+# the root partition (0 when the last parted entry is not free space).
+- name: A1 Expand Filesystem
+  when: raspi_config_expand_filesystem | bool
+  vars:
+    raspi_config__expand_filesystem_check_script: |
+      set -eu
+      set -o pipefail
+      can_expand=$(raspi-config nonint get_can_expand)
+      root_part=$(findmnt / -o source -n)
+      root_dev="/dev/$(lsblk -no pkname "$root_part")"
+      last=$(parted -ms "$root_dev" unit B print free | tail -n 1)
+      case "$last" in
+        *:free\;) free=$(printf '%s\n' "$last" | cut -d: -f4 | tr -d 'B') ;;
+        *) free=0 ;;
+      esac
+      printf '%s %s\n' "$can_expand" "$free"
+    raspi_config__expand_filesystem_min_free: 1048576
   tags:
-  - raspi_config:advanced:net_names
-  - raspi_config:advanced:net_names:enable
-  - raspi_config:advanced:net_names:disable
+    - "raspi_config:advanced:expand_filesystem"
+  block:
+    - name: Read file system expansion state (A1)
+      ansible.builtin.shell: "{{ raspi_config__expand_filesystem_check_script }}"
+      args:
+        executable: /bin/bash
+      register: raspi_config__check_expand_filesystem
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_expand_filesystem.rc != 0 or
+        (raspi_config__check_expand_filesystem.stdout | trim) is not match('^[01] [0-9]+$')
+      tags:
+        - "raspi_config:advanced:expand_filesystem:enable"
+        - "raspi_config:advanced:expand_filesystem:disable"
+    - name: Expand root file system (A1)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_expand_rootfs'] }}
+      register: raspi_config__change_expand_filesystem_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_expand_filesystem | bool
+        - (raspi_config__check_expand_filesystem.stdout | trim).split(' ')[0] == '0'
+        - >-
+          ((raspi_config__check_expand_filesystem.stdout | trim).split(' ')[1] | int)
+          >= raspi_config__expand_filesystem_min_free
+      tags:
+        - "raspi_config:advanced:expand_filesystem:enable"
+    - name: Verify file system expansion state (A1)
+      ansible.builtin.shell: "{{ raspi_config__expand_filesystem_check_script }}"
+      args:
+        executable: /bin/bash
+      register: raspi_config__verify_expand_filesystem
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_expand_filesystem_enable is changed
+      failed_when: >-
+        raspi_config__verify_expand_filesystem.rc != 0 or
+        (raspi_config__verify_expand_filesystem.stdout | trim) is not match('^[01] [0-9]+$') or
+        ((raspi_config__verify_expand_filesystem.stdout | trim).split(' ')[1] | int)
+        >= raspi_config__expand_filesystem_min_free
+      tags:
+        - "raspi_config:advanced:expand_filesystem:enable"
+        - "raspi_config:advanced:expand_filesystem:disable"
+  rescue:
+    - name: Report file system expansion failure (A1)
+      ansible.builtin.fail:
+        msg: >-
+          Option A1 Expand Filesystem failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:advanced:expand_filesystem:enable"
+        - "raspi_config:advanced:expand_filesystem:disable"
 
-- name: Enable predictable network names
-  ansible.builtin.command: raspi-config nonint do_net_names 0
-  changed_when: net_names_status.stdout|int == 1
-  when: raspi_config_enable_predictable_net_names
+# "A2 Network Interface Names" "Enable/disable predictable network i/f names" \
+- name: A2 Network Interface Names
   tags:
-  - raspi_config:advanced:net_names
-  - raspi_config:advanced:net_names:enable
+    - "raspi_config:advanced:net_names"
+  block:
+    - name: Read predictable network interface names state (A2)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_net_names
+      register: raspi_config__check_net_names
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_net_names.rc != 0 or
+        (raspi_config__check_net_names.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:advanced:net_names:enable"
+        - "raspi_config:advanced:net_names:disable"
 
-- name: Disable predictable network names
-  ansible.builtin.command: raspi-config nonint do_net_names 1
-  changed_when: net_names_status.stdout|int == 0
-  when: not raspi_config_enable_predictable_net_names
-  tags:
-  - raspi_config:advanced:net_names
-  - raspi_config:advanced:net_names:disable
+    - name: Enable predictable network interface names (A2)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_net_names', '0'] }}
+      register: raspi_config__change_net_names_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_enable_predictable_net_names
+        - (raspi_config__check_net_names.stdout | trim) != raspi_config__options.net_names.true_output
+      tags:
+        - "raspi_config:advanced:net_names:enable"
 
-# "A9 Wayland" "Enable experimental Wayland backend" \
-- name: Check experimental Wayland status
-  ansible.builtin.lineinfile:
-    regexp: ^user-session=LXDE-pi-wayland
-    # regexp: lock
+    - name: Disable predictable network interface names (A2)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_net_names', '1'] }}
+      register: raspi_config__change_net_names_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - not raspi_config_enable_predictable_net_names
+        - (raspi_config__check_net_names.stdout | trim) == raspi_config__options.net_names.true_output
+      tags:
+        - "raspi_config:advanced:net_names:disable"
+
+    - name: Verify predictable network interface names state (A2)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_net_names
+      register: raspi_config__verify_net_names
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_net_names_enable is changed or raspi_config__change_net_names_disable is changed
+      failed_when: >-
+        raspi_config__verify_net_names.rc != 0 or
+        (raspi_config__verify_net_names.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_net_names.stdout | trim) == raspi_config__options.net_names.true_output)
+        != (raspi_config_enable_predictable_net_names | bool)
+      tags:
+        - "raspi_config:advanced:net_names:enable"
+        - "raspi_config:advanced:net_names:disable"
+  rescue:
+    - name: Report predictable network interface names failure (A2)
+      ansible.builtin.fail:
+        msg: >-
+          Option A2 Network Interface Names failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:advanced:net_names:enable"
+        - "raspi_config:advanced:net_names:disable"
+
+# "A7 Wayland" "Switch between X and Wayland backends" \
+# Enumerated Option (x11 or labwc). The state is the uncommented user-session
+# value in /etc/lightdm/lightdm.conf; a missing key reads as "" and always
+# differs. The expected session name follows the rule in do_wayland: rpd-x and
+# rpd-labwc when /usr/share/xsessions/rpd-x.desktop or
+# /usr/share/wayland-sessions/rpd-labwc.desktop exists, else LXDE-pi-x and
+# LXDE-pi-labwc. Without lightdm.conf there is no LightDM desktop, so the role
+# prints a message and skips the block (16.10).
+# Block tag only: A7 is not boolean, so inner tasks carry the base tag alone.
+- name: Read LightDM configuration presence (A7)
+  ansible.builtin.stat:
     path: /etc/lightdm/lightdm.conf
-    state: absent
-  check_mode: true  # don't make any change, just see if the line exists
-  changed_when: false
-  register: wayland_status
-  tags: 
-  - raspi_config:advanced:wayland
-  - raspi_config:advanced:wayland:enable
-  - raspi_config:advanced:wayland:disable
-
-- name: Enable experimental Wayland backend
-  ansible.builtin.command: raspi-config nonint do_wayland 0
-  notify: Reboot 
-  changed_when: wayland_status.found == 0
-  when: raspi_config_enable_wayland
-  tags: 
-  - raspi_config:advanced:wayland
-  - raspi_config:advanced:wayland:enable
-
-- name: Disable experimental Wayland backend
-  ansible.builtin.command: raspi-config nonint do_wayland 1
-  notify: Reboot 
-  changed_when: wayland_status.found > 0
-  when: not raspi_config_enable_wayland
-  tags: 
-  - raspi_config:advanced:wayland
-  - raspi_config:advanced:wayland:disable
+  register: raspi_config__check_desktop_backend_lightdm
+  check_mode: false
+  tags:
+    - "raspi_config:advanced:desktop_backend"
+- name: Report missing LightDM desktop (A7)
+  ansible.builtin.debug:
+    msg: >-
+      Option A7 Wayland (raspi_config_desktop_backend) is skipped: no LightDM
+      desktop is installed on this host (/etc/lightdm/lightdm.conf is absent).
+  when: not raspi_config__check_desktop_backend_lightdm.stat.exists
+  tags:
+    - "raspi_config:advanced:desktop_backend"
+- name: A7 Wayland
+  when: raspi_config__check_desktop_backend_lightdm.stat.exists
+  vars:
+    raspi_config__desktop_backend_codes:
+      x11: W1
+      labwc: W2
+    raspi_config__desktop_backend_rpd_files:
+      - /usr/share/xsessions/rpd-x.desktop
+      - /usr/share/wayland-sessions/rpd-labwc.desktop
+    raspi_config__session_names: >-
+      {{ {'x11': 'rpd-x', 'labwc': 'rpd-labwc'}
+      if (raspi_config__check_desktop_backend_sessions.files | default([])
+      | map(attribute='path') | intersect(raspi_config__desktop_backend_rpd_files)
+      | length > 0)
+      else {'x11': 'LXDE-pi-x', 'labwc': 'LXDE-pi-labwc'} }}
+    raspi_config__desktop_backend_expected: >-
+      {{ raspi_config__session_names[raspi_config_desktop_backend] }}
+    # LightDM (GKeyFile) rules: leading white space of a line is skipped, white
+    # space around '=' and at the end of the value is ignored, and the last
+    # assignment of a key wins. Each match is [leading white space, value].
+    raspi_config__user_session_regex: '(?m)^([ \t]*)user-session[ \t]*=[ \t]*(.*?)[ \t\r]*$'
+    raspi_config__user_session_line: >-
+      {{ raspi_config__check_desktop_backend.content | default('') | b64decode
+      | regex_findall(raspi_config__user_session_regex) | last | default(['', '']) }}
+    raspi_config__current_user_session: "{{ raspi_config__user_session_line[1] }}"
+  tags:
+    - "raspi_config:advanced:desktop_backend"
+  block:
+    - name: Read desktop backend (A7)
+      ansible.builtin.slurp:
+        src: /etc/lightdm/lightdm.conf
+      register: raspi_config__check_desktop_backend
+      check_mode: false
+      tags:
+        - "raspi_config:advanced:desktop_backend"
+    - name: Read desktop session files (A7)
+      ansible.builtin.find:
+        paths:
+          - /usr/share/xsessions
+          - /usr/share/wayland-sessions
+        patterns:
+          - rpd-x.desktop
+          - rpd-labwc.desktop
+        file_type: file
+        follow: true
+      register: raspi_config__check_desktop_backend_sessions
+      check_mode: false
+      tags:
+        - "raspi_config:advanced:desktop_backend"
+    # do_wayland's sed (s/^#\?user-session.*/.../) only rewrites lines that
+    # start in column 1, so an indented effective line would never converge.
+    - name: Check desktop backend line is editable (A7)
+      ansible.builtin.fail:
+        msg: >-
+          Option A7 Wayland cannot set user-session={{ raspi_config__desktop_backend_expected }}:
+          the effective user-session line in /etc/lightdm/lightdm.conf has
+          leading white space, which raspi-config's do_wayland does not edit.
+          Remove the leading white space from that line and run the role again.
+      when:
+        - raspi_config__current_user_session != raspi_config__desktop_backend_expected
+        - raspi_config__user_session_line[0] | length > 0
+      tags:
+        - "raspi_config:advanced:desktop_backend"
+    - name: Change desktop backend (A7)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_wayland',
+          raspi_config__desktop_backend_codes[raspi_config_desktop_backend]] }}
+      environment: "{{ raspi_config__user_env }}"
+      register: raspi_config__change_desktop_backend
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when: raspi_config__current_user_session != raspi_config__desktop_backend_expected
+      tags:
+        - "raspi_config:advanced:desktop_backend"
+    - name: Verify desktop backend (A7)
+      ansible.builtin.slurp:
+        src: /etc/lightdm/lightdm.conf
+      register: raspi_config__verify_desktop_backend
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_desktop_backend is changed
+      failed_when: >-
+        raspi_config__verify_desktop_backend.content is not defined or
+        ((raspi_config__verify_desktop_backend.content | b64decode
+        | regex_findall(raspi_config__user_session_regex) | last | default(['', '']))[1]
+        != raspi_config__desktop_backend_expected)
+      tags:
+        - "raspi_config:advanced:desktop_backend"
+  rescue:
+    - name: Report desktop backend failure (A7)
+      ansible.builtin.fail:
+        msg: >-
+          Option A7 Wayland failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('')) }}
+      tags:
+        - "raspi_config:advanced:desktop_backend"

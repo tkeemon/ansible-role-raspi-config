@@ -91,45 +91,168 @@
         - "raspi_config:display:screen_blanking:enable"
         - "raspi_config:display:screen_blanking:disable"
 
-# "D5 VNC Resolution" "Set resolution for headless use" \
-- name: Get current VNC resolution
-  ansible.builtin.command: raspi-config nonint get_vnc_resolution
-  changed_when: false
-  register: vnc_resolution
+# "D3 VNC Resolution" "Set resolution for headless use" \
+# Value Option. get_vnc_resolution prints "" when vnc_xrandr.desktop does not
+# exist, so any non-empty desired value differs from that state. The block is
+# skipped when the Role_Variable is "" (unmanaged).
+- name: D3 VNC Resolution
+  when: raspi_config_vnc_resolution != ''
   tags:
-  - raspi_config:display:vnc_resolution
+    - "raspi_config:display:vnc_resolution"
+  block:
+    - name: Read VNC resolution (D3)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_vnc_resolution
+      register: raspi_config__check_vnc_resolution
+      changed_when: false
+      check_mode: false
+      failed_when: raspi_config__check_vnc_resolution.rc != 0
 
-- name: Update VNC resolution
-  ansible.builtin.command: raspi-config nonint do_vnc_resolution {{ raspi_config_vnc_resolution }}
-  changed_when: vnc_resolution.stdout != raspi_config_vnc_resolution
-  notify: Reboot
-  tags:
-  - raspi_config:display:vnc_resolution
+    - name: Set VNC resolution (D3)
+      ansible.builtin.command:
+        argv: >-
+          {{ ansible_check_mode | ternary(raspi_config__noop_argv,
+          ['raspi-config', 'nonint', 'do_vnc_resolution', raspi_config_vnc_resolution | string]) }}
+      register: raspi_config__change_vnc_resolution
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when: (raspi_config__check_vnc_resolution.stdout | trim) != (raspi_config_vnc_resolution | string)
 
-# "D6 Composite" "Set options for composite output" \
-- name: Get current composite video output state
-  ansible.builtin.command: raspi-config nonint get_composite
-  register: composite_state
-  changed_when: false
-  tags:
-  - raspi_config:display:composite
-  - raspi_config:display:composite:enable
-  - raspi_config:display:composite:disable
+    - name: Verify VNC resolution (D3)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_vnc_resolution
+      register: raspi_config__verify_vnc_resolution
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_vnc_resolution is changed
+      failed_when: >-
+        raspi_config__verify_vnc_resolution.rc != 0 or
+        (raspi_config__verify_vnc_resolution.stdout | trim) != (raspi_config_vnc_resolution | string)
+  rescue:
+    - name: Report VNC resolution failure (D3)
+      ansible.builtin.fail:
+        msg: >-
+          Option D3 VNC Resolution failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
 
-- name: Enable composite video output
-  ansible.builtin.command: raspi-config nonint do_composite 0
-  changed_when: composite_state.stdout|int == 1
-  when: raspi_config_enable_composite_video
-  notify: Reboot
+# "D4 Composite" "Enable/disable composite video output" \
+# Boolean Option in the reference shape of I1 SSH, with a board exclusion. The
+# Upstream_Script does not offer composite output on Pi 400, Pi 500, Pi 500+,
+# and CM5 (has_composite_video), so the block is skipped on those boards and a
+# message task reports the skip. The block carries only the base tag. Inner
+# tasks add the :enable/:disable suffix tags.
+- name: Report D4 Composite board exclusion
+  ansible.builtin.debug:
+    msg: >-
+      Option D4 Composite (raspi_config_enable_composite_video) does not apply
+      to board type codes {{ raspi_config__board_exclusions.composite | map('int') | join(', ') }}
+      (Pi 400, Pi 500, CM5, Pi 500+). It applies to Pi_Model
+      {{ raspi_config__option_models.composite | default(raspi_config__all_models) | join(', ') }}
+      on other boards. The detected Pi_Model is {{ raspi_config__pi_model }} and
+      the detected board type code is {{ raspi_config__board_type }}, so the role
+      skips the Option.
+  when:
+    - raspi_config__board_type in raspi_config__board_exclusions.composite
+    - raspi_config_enable_composite_video != ''
+    - raspi_config_enable_composite_video != raspi_config__fresh_install_defaults.raspi_config_enable_composite_video
   tags:
-  - raspi_config:display:composite
-  - raspi_config:display:composite:enable
+    - "raspi_config:display:composite"
+    - "raspi_config:display:composite:enable"
+    - "raspi_config:display:composite:disable"
 
-- name: Disable composite video output
-  ansible.builtin.command: raspi-config nonint do_composite 1
-  changed_when: composite_state.stdout|int == 0
-  when: not raspi_config_enable_composite_video
-  notify: Reboot
+- name: D4 Composite
+  when:
+    - raspi_config__board_type not in raspi_config__board_exclusions.composite
   tags:
-  - raspi_config:display:composite
-  - raspi_config:display:composite:disable
+    - "raspi_config:display:composite"
+  block:
+    - name: Read composite video state (D4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_composite
+      register: raspi_config__check_composite
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_composite.rc != 0 or
+        (raspi_config__check_composite.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:display:composite:enable"
+        - "raspi_config:display:composite:disable"
+
+    - name: Enable composite video (D4)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_composite', '0'] }}
+      register: raspi_config__change_composite_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_enable_composite_video
+        - (raspi_config__check_composite.stdout | trim) != raspi_config__options.composite.true_output
+      tags:
+        - "raspi_config:display:composite:enable"
+
+    - name: Disable composite video (D4)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_composite', '1'] }}
+      register: raspi_config__change_composite_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - not raspi_config_enable_composite_video
+        - (raspi_config__check_composite.stdout | trim) == raspi_config__options.composite.true_output
+      tags:
+        - "raspi_config:display:composite:disable"
+
+    - name: Verify composite video state (D4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_composite
+      register: raspi_config__verify_composite
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - >-
+          raspi_config__change_composite_enable is changed or
+          raspi_config__change_composite_disable is changed
+      failed_when: >-
+        raspi_config__verify_composite.rc != 0 or
+        (raspi_config__verify_composite.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_composite.stdout | trim) == raspi_config__options.composite.true_output)
+        != (raspi_config_enable_composite_video | bool)
+      tags:
+        - "raspi_config:display:composite:enable"
+        - "raspi_config:display:composite:disable"
+  rescue:
+    - name: Report composite video failure (D4)
+      ansible.builtin.fail:
+        msg: >-
+          Option D4 Composite failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:display:composite:enable"
+        - "raspi_config:display:composite:disable"

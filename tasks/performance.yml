@@ -87,48 +87,255 @@
           stdout={{ ansible_failed_result.stdout | default('') }}
           stderr={{ ansible_failed_result.stderr | default('') }}
 
-# "P3 Overlay File System" "Enable/disable read-only file system" \
-- name: Get current Overlay File System status
-  ansible.builtin.command: raspi-config nonint get_overlay_conf
-  changed_when: false
-  register: overlayfs_status
+# "P2 Overlay File System" "Enable/disable read-only file system" \
+# Boolean Option in the reference shape of I1 SSH. One batch Check_Task reads
+# the overlay setting in cmdline.txt, the boot partition write protection in
+# /etc/fstab, and whether the overlay is active now. Each reading prints 0 for
+# enabled or active. The design's P2 state rule (conflict C6) counts a boot
+# write protection that differs from the desired value as matching while the
+# overlay is active, because do_overlayfs cannot change it then. Disabling an
+# active overlay therefore converges after two runs with a reboot between them.
+# The block carries only the base tag. Inner tasks add the :enable/:disable
+# suffix tags.
+- name: P2 Overlay File System
+  vars:
+    # Batch output that the state rule reads. The Verify_Task overrides it with
+    # its own output.
+    raspi_config__overlayfs_stdout: "{{ raspi_config__check_overlayfs.stdout }}"
+    # Readings in batch order, each '0' (enabled/active) or '1'.
+    raspi_config__overlayfs_readings: >-
+      {{ dict(['conf', 'bootro', 'now'] | zip(raspi_config__overlayfs_stdout
+      | regex_findall('^get_[a-z_]+ ([01])$', multiline=True)) | list) }}
+    # P2 state rule. Desired true matches when the overlay is configured and the
+    # boot partition is read-only or the overlay is active now. Desired false
+    # matches when the overlay is not configured and the boot partition is
+    # writable or the overlay is active now.
+    raspi_config__overlayfs_matches: >-
+      {{ raspi_config__overlayfs_readings.conf == ('0' if (raspi_config_enable_overlayfs | bool) else '1')
+      and (raspi_config__overlayfs_readings.bootro == ('0' if (raspi_config_enable_overlayfs | bool) else '1')
+      or raspi_config__overlayfs_readings.now == '0') }}
+    # Expected batch output format (one line per reading).
+    raspi_config__overlayfs_pattern: '^get_overlay_conf [01]\nget_bootro_conf [01]\nget_overlay_now [01]$'
   tags:
-  - raspi_config:performance:overlayfs
-  - raspi_config:performance:overlayfs:enable
-  - raspi_config:performance:overlayfs:disable
+    - "raspi_config:performance:overlayfs"
+  block:
+    - name: Read overlay file system state (P2)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - batch
+          - get_overlay_conf
+          - get_bootro_conf
+          - get_overlay_now
+      register: raspi_config__check_overlayfs
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_overlayfs.rc != 0 or
+        (raspi_config__check_overlayfs.stdout | trim) is not match(raspi_config__overlayfs_pattern)
+      tags:
+        - "raspi_config:performance:overlayfs:enable"
+        - "raspi_config:performance:overlayfs:disable"
 
-- name: Enable Overlay File System support
-  ansible.builtin.command: raspi-config nonint do_overlayfs 0
-  changed_when: overlayfs_status.stdout|int == 1
-  notify: Reboot
-  when: raspi_config_enable_overlayfs
+    - name: Enable overlay file system (P2)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_overlayfs', '0'] }}
+      register: raspi_config__change_overlayfs_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_enable_overlayfs | bool
+        - not (raspi_config__overlayfs_matches | bool)
+      tags:
+        - "raspi_config:performance:overlayfs:enable"
+
+    - name: Disable overlay file system (P2)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_overlayfs', '1'] }}
+      register: raspi_config__change_overlayfs_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - not (raspi_config_enable_overlayfs | bool)
+        - not (raspi_config__overlayfs_matches | bool)
+      tags:
+        - "raspi_config:performance:overlayfs:disable"
+
+    # do_overlayfs returns 0 when enable_overlayfs refuses (256 MB of RAM or
+    # less) and leaves the overlay off, so this task catches the refusal.
+    - name: Verify overlay file system state (P2)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - batch
+          - get_overlay_conf
+          - get_bootro_conf
+          - get_overlay_now
+      vars:
+        raspi_config__overlayfs_stdout: "{{ raspi_config__verify_overlayfs.stdout }}"
+      register: raspi_config__verify_overlayfs
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_overlayfs_enable is changed or raspi_config__change_overlayfs_disable is changed
+      failed_when: >-
+        raspi_config__verify_overlayfs.rc != 0 or
+        (raspi_config__verify_overlayfs.stdout | trim) is not match(raspi_config__overlayfs_pattern) or
+        not (raspi_config__overlayfs_matches | bool)
+      tags:
+        - "raspi_config:performance:overlayfs:enable"
+        - "raspi_config:performance:overlayfs:disable"
+  rescue:
+    - name: Report overlay file system failure (P2)
+      ansible.builtin.fail:
+        msg: >-
+          Option P2 Overlay File System failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:performance:overlayfs:enable"
+        - "raspi_config:performance:overlayfs:disable"
+
+# "P3 Fan" "Set behaviour of GPIO fan" \
+# Boolean Option with a Model_Gate (Pi_Model 4) and a board exclusion (Pi 400,
+# where do_fan returns 1 because is_pihundred is true). One batch Check_Task
+# reads whether the gpio-fan overlay is set, its GPIO pin, and its temperature
+# in whole degrees Celsius. Enabling runs when the fan is disabled or the pin or
+# temperature differs. Disabling runs when the fan is enabled, whatever the pin
+# and temperature are. The block carries only the base tag. Inner tasks add the
+# :enable/:disable suffix tags.
+- name: Report P3 Fan model gate
+  ansible.builtin.debug:
+    msg: >-
+      Option P3 Fan (raspi_config_enable_gpio_fan) applies to Pi_Model
+      {{ raspi_config__option_models.fan | join(', ') }} only, and not to the
+      Pi 400 board. The detected Pi_Model is {{ raspi_config__pi_model }}
+      (board type {{ raspi_config__board_type }}), so the role skips the Option.
+  when:
+    - >-
+      raspi_config__pi_model not in raspi_config__option_models.fan
+      or raspi_config__board_type in raspi_config__board_exclusions.fan
+    - raspi_config_enable_gpio_fan != ''
+    - raspi_config_enable_gpio_fan != raspi_config__fresh_install_defaults.raspi_config_enable_gpio_fan
   tags:
-  - raspi_config:performance:overlayfs
-  - raspi_config:performance:overlayfs:enable
+    - "raspi_config:performance:fan"
+    - "raspi_config:performance:fan:enable"
+    - "raspi_config:performance:fan:disable"
 
-- name: Disable Overlay File System support
-  ansible.builtin.command: raspi-config nonint do_overlayfs 1
-  changed_when: overlayfs_status.stdout|int == 0
-  notify: Reboot
-  when: not raspi_config_enable_overlayfs
+- name: P3 Fan
+  when:
+    - raspi_config__pi_model in raspi_config__option_models.fan
+    - raspi_config__board_type not in raspi_config__board_exclusions.fan
+  vars:
+    # Batch output that the decision reads. The Verify_Task overrides it with
+    # its own output.
+    raspi_config__fan_stdout: "{{ raspi_config__check_fan.stdout }}"
+    # Readings in batch order: enabled ('0' enabled, '1' disabled), pin, temp.
+    raspi_config__fan_readings: >-
+      {{ dict(['enabled', 'pin', 'temp'] | zip(raspi_config__fan_stdout
+      | regex_findall('^get_fan[a-z_]* (-?[0-9]+)$', multiline=True)) | list) }}
+    # Enable when desired true and the fan is disabled or pin/temp differ.
+    raspi_config__fan_enable_needed: >-
+      {{ (raspi_config_enable_gpio_fan | bool)
+      and (raspi_config__fan_readings.enabled != '0'
+      or (raspi_config__fan_readings.pin | int) != (raspi_config_gpio_fan_pin | int)
+      or (raspi_config__fan_readings.temp | int) != (raspi_config_gpio_fan_temp | int)) }}
+    # Disable when desired false and the fan is enabled (pin/temp ignored).
+    raspi_config__fan_disable_needed: >-
+      {{ not (raspi_config_enable_gpio_fan | bool)
+      and raspi_config__fan_readings.enabled == '0' }}
+    # Expected batch output format (one line per reading).
+    raspi_config__fan_pattern: '^get_fan [01]\nget_fan_gpio [0-9]+\nget_fan_temp -?[0-9]+$'
   tags:
-  - raspi_config:performance:overlayfs
-  - raspi_config:performance:overlayfs:disable
+    - "raspi_config:performance:fan"
+  block:
+    - name: Read fan state (P3)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - batch
+          - get_fan
+          - get_fan_gpio
+          - get_fan_temp
+      register: raspi_config__check_fan
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_fan.rc != 0 or
+        (raspi_config__check_fan.stdout | trim) is not match(raspi_config__fan_pattern)
+      tags:
+        - "raspi_config:performance:fan:enable"
+        - "raspi_config:performance:fan:disable"
 
-# "P4 Fan" "Set behaviour of GPIO fan" \
-# TODO: figure out how to detect current fan state
-- name: Enable GPIO fan 
-  ansible.builtin.command: raspi-config nonint do_fan 0 {{ raspi_config_gpio_fan_pin }} {{ raspi_config_gpio_fan_temp }}
-  notify: Reboot
-  when: raspi_config_enable_gpio_fan
-  tags: 
-  - raspi_config:performance:fan
-  - raspi_config:performance:fan:enable
+    - name: Enable GPIO fan (P3)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_fan', '0',
+          raspi_config_gpio_fan_pin | string, raspi_config_gpio_fan_temp | string] }}
+      register: raspi_config__change_fan_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config__fan_enable_needed | bool
+      tags:
+        - "raspi_config:performance:fan:enable"
 
-- name: Disable GPIO fan 
-  ansible.builtin.command: raspi-config nonint do_fan 1
-  notify: Reboot
-  when: not raspi_config_enable_gpio_fan
-  tags: 
-  - raspi_config:performance:fan
-  - raspi_config:performance:fan:disable
+    - name: Disable GPIO fan (P3)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_fan', '1'] }}
+      register: raspi_config__change_fan_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config__fan_disable_needed | bool
+      tags:
+        - "raspi_config:performance:fan:disable"
+
+    - name: Verify fan state (P3)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - batch
+          - get_fan
+          - get_fan_gpio
+          - get_fan_temp
+      vars:
+        raspi_config__fan_stdout: "{{ raspi_config__verify_fan.stdout }}"
+      register: raspi_config__verify_fan
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_fan_enable is changed or raspi_config__change_fan_disable is changed
+      failed_when: >-
+        raspi_config__verify_fan.rc != 0 or
+        (raspi_config__verify_fan.stdout | trim) is not match(raspi_config__fan_pattern) or
+        (raspi_config__fan_enable_needed | bool) or
+        (raspi_config__fan_disable_needed | bool)
+      tags:
+        - "raspi_config:performance:fan:enable"
+        - "raspi_config:performance:fan:disable"
+  rescue:
+    - name: Report fan failure (P3)
+      ansible.builtin.fail:
+        msg: >-
+          Option P3 Fan failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:performance:fan:enable"
+        - "raspi_config:performance:fan:disable"

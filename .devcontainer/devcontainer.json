@@ -1,0 +1,32 @@
+{
+  "name": "ansible-role-raspi-config",
+  // Debian trixie matches the role's target platform (meta/main.yml).
+  "image": "mcr.microsoft.com/devcontainers/python:3.13-trixie",
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "containerEnv": {
+    "ANSIBLE_FORCE_COLOR": "1",
+    "PIP_DISABLE_PIP_VERSION_CHECK": "1"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "redhat.ansible",
+        "redhat.vscode-yaml",
+        "ms-python.python"
+      ],
+      "settings": {
+        "files.associations": {
+          "tasks/*.yml": "ansible",
+          "handlers/*.yml": "ansible",
+          "defaults/*.yml": "ansible",
+          "vars/*.yml": "ansible",
+          "meta/*.yml": "ansible",
+          "tests/*.yml": "ansible"
+        },
+        "ansible.validation.lint.enabled": true,
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["tests/unit"]
+      }
+    }
+  }
+}

@@ -64,39 +64,167 @@
         - "raspi_config:localization:locale"
 
 # "L2 Timezone" "Configure time zone" \
-
-### Changing timezone
-- name: Check current time zone
-  ansible.builtin.command: "cat /etc/timezone"
-  register: current_time_zone
-  changed_when: false
-  tags: 
-  - raspi_config:localization:time_zone
-
-- name: Check if new time zone exists
-  ansible.builtin.stat:
-    path: "/usr/share/zoneinfo/{{ raspi_config_time_zone }}"
-  when: current_time_zone.stdout != raspi_config_time_zone
-  tags: 
-  - raspi_config:localization:time_zone
-
-- name: Update time zone
-  ansible.builtin.command: raspi-config nonint do_change_timezone {{ raspi_config_time_zone }}
-  when: current_time_zone.stdout != raspi_config_time_zone
+# The state is the zone named by the /etc/localtime symlink target (C9): trixie
+# tzdata no longer creates /etc/timezone. Only when /etc/localtime is not a
+# symlink is the first line of /etc/timezone read instead. A missing source reads
+# as "" (absent). The zone file existence check lives in tasks/validate.yml.
+# Block tag only: L2 is not boolean, so inner tasks carry the base tag alone.
+- name: L2 Time zone
+  when: raspi_config_time_zone != ''
+  vars:
+    raspi_config__zoneinfo_prefix: '^(\.\.)?/usr/share/zoneinfo/'
+    raspi_config__current_time_zone: >-
+      {{ (raspi_config__check_localtime.stat.lnk_target
+      | regex_replace(raspi_config__zoneinfo_prefix, ''))
+      if (raspi_config__check_localtime.stat.islnk | default(false))
+      else ((raspi_config__check_timezone.content | default('') | b64decode).splitlines()
+      | first | default('') | trim) }}
+    raspi_config__verified_time_zone: >-
+      {{ (raspi_config__verify_localtime.stat.lnk_target
+      | regex_replace(raspi_config__zoneinfo_prefix, ''))
+      if (raspi_config__verify_localtime.stat.islnk | default(false))
+      else ((raspi_config__verify_timezone.content | default('') | b64decode).splitlines()
+      | first | default('') | trim) }}
   tags:
-  - raspi_config:localization:time_zone
+    - "raspi_config:localization:time_zone"
+  block:
+    - name: Read /etc/localtime (L2)
+      ansible.builtin.stat:
+        path: /etc/localtime
+        follow: false
+        get_checksum: false
+      register: raspi_config__check_localtime
+      check_mode: false
+      tags:
+        - "raspi_config:localization:time_zone"
+
+    - name: Read /etc/timezone (L2)
+      ansible.builtin.slurp:
+        src: /etc/timezone
+      register: raspi_config__check_timezone
+      check_mode: false
+      when: not (raspi_config__check_localtime.stat.islnk | default(false))
+      failed_when:
+        - raspi_config__check_timezone.content is not defined
+        - "'file not found' not in (raspi_config__check_timezone.msg | default(''))"
+      tags:
+        - "raspi_config:localization:time_zone"
+
+    - name: Change time zone (L2)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_change_timezone', raspi_config_time_zone] }}
+      register: raspi_config__change_time_zone
+      changed_when: true
+      check_mode: false
+      when: raspi_config__current_time_zone != raspi_config_time_zone
+      tags:
+        - "raspi_config:localization:time_zone"
+
+    - name: Read /etc/localtime again (L2)
+      ansible.builtin.stat:
+        path: /etc/localtime
+        follow: false
+        get_checksum: false
+      register: raspi_config__verify_localtime
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_time_zone is changed
+      tags:
+        - "raspi_config:localization:time_zone"
+
+    - name: Read time zone again (L2)
+      ansible.builtin.slurp:
+        src: /etc/timezone
+      register: raspi_config__verify_timezone
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_time_zone is changed
+      failed_when: raspi_config__verified_time_zone != raspi_config_time_zone
+      tags:
+        - "raspi_config:localization:time_zone"
+  rescue:
+    - name: Report time zone failure (L2)
+      ansible.builtin.fail:
+        msg: >-
+          Option L2 Time zone failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('')) }}
+      tags:
+        - "raspi_config:localization:time_zone"
 
 # "L4 WLAN Country" "Set legal wireless channels for your country" \
-# - name: Changing wifi country
-- name: Get current wifi country
-  ansible.builtin.command: raspi-config nonint get_wifi_country
-  register: current_wifi_country
-  changed_when: false
+# The state is the output of get_wifi_country. On a fresh image no regulatory
+# domain is set and get_wifi_country exits 1 without output; that one result
+# reads as "" (unset) instead of a Check_Task failure (C9b). Every other
+# non-zero result fails the Option. The code itself is checked against
+# iso3166.tab in tasks/validate.yml.
+# Block tag only: L4 is not boolean, so inner tasks carry the base tag alone.
+- name: L4 WLAN Country
+  when: raspi_config_wifi_country != ''
+  vars:
+    raspi_config__current_wifi_country: >-
+      {{ (raspi_config__check_wifi_country.stdout | trim)
+      if raspi_config__check_wifi_country.rc == 0 else '' }}
   tags:
-  - raspi_config:localization:wifi_country
+    - "raspi_config:localization:wifi_country"
+  block:
+    - name: Read WLAN country (L4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_wifi_country
+      register: raspi_config__check_wifi_country
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        not (raspi_config__check_wifi_country.rc == 0 or
+        (raspi_config__check_wifi_country.rc == 1 and
+        (raspi_config__check_wifi_country.stdout | trim) == ''))
+      tags:
+        - "raspi_config:localization:wifi_country"
 
-- name: Update wifi country
-  ansible.builtin.command: raspi-config nonint do_wifi_country {{ raspi_config_wifi_country }}
-  changed_when: current_wifi_country.stdout != raspi_config_wifi_country
-  tags:
-  - raspi_config:localization:wifi_country
+    - name: Change WLAN country (L4)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_wifi_country', raspi_config_wifi_country] }}
+      register: raspi_config__change_wifi_country
+      changed_when: true
+      check_mode: false
+      when: raspi_config__current_wifi_country != raspi_config_wifi_country
+      tags:
+        - "raspi_config:localization:wifi_country"
+
+    - name: Read WLAN country again (L4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_wifi_country
+      register: raspi_config__verify_wifi_country
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_wifi_country is changed
+      failed_when: >-
+        raspi_config__verify_wifi_country.rc != 0 or
+        (raspi_config__verify_wifi_country.stdout | trim) != raspi_config_wifi_country
+      tags:
+        - "raspi_config:localization:wifi_country"
+  rescue:
+    - name: Report WLAN country failure (L4)
+      ansible.builtin.fail:
+        msg: >-
+          Option L4 WLAN Country failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('')) }}
+      tags:
+        - "raspi_config:localization:wifi_country"

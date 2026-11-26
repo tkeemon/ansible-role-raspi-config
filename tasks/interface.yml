@@ -328,33 +328,170 @@
         - "raspi_config:interface:i2c:disable"
 
 # "I6 Serial Port" "Enable/disable shell messages on the serial connection" \
-- name: Get current Serial Port status
-  ansible.builtin.command: raspi-config nonint get_serial  # assume sw and hw serial are the same
-  changed_when: false
-  register: serial_port_status
+# Split into two independent Options (C4): the login console (I6a) and the
+# serial port hardware (I6b). No cross-check between the two values.
+- name: I6a Serial Console
   tags:
-  - raspi_config:interface:serial_port
-  - raspi_config:interface:serial_port:enable
-  - raspi_config:interface:serial_port:disable
+    - "raspi_config:interface:serial_console"
+  block:
+    - name: Read Serial Console state (I6a)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_serial_cons
+      register: raspi_config__check_serial_console
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_serial_console.rc != 0 or
+        (raspi_config__check_serial_console.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:interface:serial_console:enable"
+        - "raspi_config:interface:serial_console:disable"
 
-- name: Enable Serial Port support
-  ansible.builtin.command: raspi-config nonint do_serial 0
-  changed_when: serial_port_status.stdout|int == 1
-  notify: Reboot
-  when: raspi_config_enable_serial_port
+    - name: Enable Serial Console (I6a)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_serial_cons', '0'] }}
+      register: raspi_config__change_serial_console_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_enable_serial_console
+        - (raspi_config__check_serial_console.stdout | trim) != raspi_config__options.serial_console.true_output
+      tags:
+        - "raspi_config:interface:serial_console:enable"
+
+    - name: Disable Serial Console (I6a)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_serial_cons', '1'] }}
+      register: raspi_config__change_serial_console_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - not raspi_config_enable_serial_console
+        - (raspi_config__check_serial_console.stdout | trim) == raspi_config__options.serial_console.true_output
+      tags:
+        - "raspi_config:interface:serial_console:disable"
+
+    - name: Verify Serial Console state (I6a)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_serial_cons
+      register: raspi_config__verify_serial_console
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_serial_console_enable is changed or raspi_config__change_serial_console_disable is changed
+      failed_when: >-
+        raspi_config__verify_serial_console.rc != 0 or
+        (raspi_config__verify_serial_console.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_serial_console.stdout | trim) == raspi_config__options.serial_console.true_output)
+        != (raspi_config_enable_serial_console | bool)
+      tags:
+        - "raspi_config:interface:serial_console:enable"
+        - "raspi_config:interface:serial_console:disable"
+  rescue:
+    - name: Report Serial Console failure (I6a)
+      ansible.builtin.fail:
+        msg: >-
+          Option I6a Serial Console failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:interface:serial_console:enable"
+        - "raspi_config:interface:serial_console:disable"
+- name: I6b Serial Hardware
   tags:
-  - raspi_config:interface:serial_port
-  - raspi_config:interface:serial_port:enable
+    - "raspi_config:interface:serial_hardware"
+  block:
+    - name: Read Serial Hardware state (I6b)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_serial_hw
+      register: raspi_config__check_serial_hardware
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_serial_hardware.rc != 0 or
+        (raspi_config__check_serial_hardware.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:interface:serial_hardware:enable"
+        - "raspi_config:interface:serial_hardware:disable"
 
-- name: Disable Serial Port support
-  ansible.builtin.command: raspi-config nonint do_serial 1
-  changed_when: serial_port_status.stdout|int == 0
-  notify: Reboot
-  when: not raspi_config_enable_serial_port
-  tags:
-  - raspi_config:interface:serial_port
-  - raspi_config:interface:serial_port:disable
+    - name: Enable Serial Hardware (I6b)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_serial_hw', '0'] }}
+      register: raspi_config__change_serial_hardware_enable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - raspi_config_enable_serial_hardware
+        - (raspi_config__check_serial_hardware.stdout | trim) != raspi_config__options.serial_hardware.true_output
+      tags:
+        - "raspi_config:interface:serial_hardware:enable"
 
+    - name: Disable Serial Hardware (I6b)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_serial_hw', '1'] }}
+      register: raspi_config__change_serial_hardware_disable
+      changed_when: true
+      check_mode: false
+      notify: Reboot
+      when:
+        - not raspi_config_enable_serial_hardware
+        - (raspi_config__check_serial_hardware.stdout | trim) == raspi_config__options.serial_hardware.true_output
+      tags:
+        - "raspi_config:interface:serial_hardware:disable"
+
+    - name: Verify Serial Hardware state (I6b)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_serial_hw
+      register: raspi_config__verify_serial_hardware
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_serial_hardware_enable is changed or raspi_config__change_serial_hardware_disable is changed
+      failed_when: >-
+        raspi_config__verify_serial_hardware.rc != 0 or
+        (raspi_config__verify_serial_hardware.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_serial_hardware.stdout | trim) == raspi_config__options.serial_hardware.true_output)
+        != (raspi_config_enable_serial_hardware | bool)
+      tags:
+        - "raspi_config:interface:serial_hardware:enable"
+        - "raspi_config:interface:serial_hardware:disable"
+  rescue:
+    - name: Report Serial Hardware failure (I6b)
+      ansible.builtin.fail:
+        msg: >-
+          Option I6b Serial Hardware failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:interface:serial_hardware:enable"
+        - "raspi_config:interface:serial_hardware:disable"
 # "I7 1-Wire" "Enable/disable one-wire interface" \
 - name: I7 1-Wire
   tags:

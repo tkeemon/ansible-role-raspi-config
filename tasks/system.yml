@@ -98,84 +98,542 @@
           else 'output hidden (no_log)' }}
 
 # "S3 Password" "Change password for the '$USER' user" \
-- name: Change user's password
-  ansible.builtin.user:
-    name: "{{ raspi_config_user }}"
-    password: "{{ raspi_config_password | password_hash('sha512') }}"
+# The Check_Task verifies the password against the stored hash on the host with
+# perl crypt() (libxcrypt, so yescrypt and SHA-512 both work). Password and hash
+# reach perl only through the task environment, never through argv. When the
+# password verifies, the Change_Task passes the stored hash back and the user
+# module reports ok. Otherwise it writes a SHA-512 hash with a salt that is
+# stable per host and user, so a second run also reports ok (C11).
+# The shadow lookup fails when the account does not exist, so the user module
+# never runs for a missing account and never creates one (9.12).
+- name: S3 Password
+  when: raspi_config_password != ""
+  vars:
+    raspi_config__password_salt: >-
+      {{ ((inventory_hostname ~ raspi_config__user) | hash('sha256'))[:16] }}
   tags:
-  - raspi_config:system:password
+    - "raspi_config:system:password"
+  block:
+    - name: Read stored password hash (S3)
+      ansible.builtin.command:
+        argv:
+          - getent
+          - shadow
+          - "{{ raspi_config__user }}"
+      register: raspi_config__check_password_shadow
+      changed_when: false
+      check_mode: false
+      no_log: true
+      failed_when: >-
+        raspi_config__check_password_shadow.rc != 0 or
+        (raspi_config__check_password_shadow.stdout | trim).split(':') | length < 2
+    - name: Verify password against stored hash (S3)
+      ansible.builtin.command:
+        argv:
+          - perl
+          - -e
+          - 'exit(crypt($ENV{RC_PW}, $ENV{RC_HASH}) eq $ENV{RC_HASH} ? 0 : 1)'
+      environment:
+        RC_PW: "{{ raspi_config_password | string }}"
+        RC_HASH: "{{ (raspi_config__check_password_shadow.stdout | trim).split(':')[1] }}"
+      register: raspi_config__check_password
+      changed_when: false
+      check_mode: false
+      no_log: true
+      failed_when: raspi_config__check_password.rc not in [0, 1]
+    - name: Set password (S3)
+      ansible.builtin.user:
+        name: "{{ raspi_config__user }}"
+        password: >-
+          {{ (raspi_config__check_password_shadow.stdout | trim).split(':')[1]
+          if raspi_config__check_password.rc == 0
+          else raspi_config_password | string | password_hash('sha512', raspi_config__password_salt) }}
+      register: raspi_config__change_password
+      no_log: true
+  rescue:
+    - name: Report Password failure (S3)
+      ansible.builtin.fail:
+        msg: >-
+          Option S3 Password failed in '{{ ansible_failed_task.name }}':
+          {{ ('no shadow entry for user ' ~ (raspi_config__user | to_json)
+          ~ '; the role does not create accounts')
+          if ansible_failed_task.name == 'Read stored password hash (S3)'
+          and (raspi_config__check_password_shadow.rc | default(0)) == 2
+          else 'output hidden (no_log)' }}
 
 # "S4 Hostname" "Set name for this computer on a network" \
-- name: Get current hostname
-  ansible.builtin.command: raspi-config nonint get_hostname
-  changed_when: false
-  register: current_hostname
+# Check-then-change value Option. "" is not accepted (validate.yml rejects it),
+# so the block always runs. The comparison is exact and case-sensitive.
+- name: S4 Hostname
   tags:
-  - raspi_config:system:hostname
+    - "raspi_config:system:hostname"
+  block:
+    - name: Read hostname (S4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_hostname
+      register: raspi_config__check_hostname
+      changed_when: false
+      check_mode: false
+      failed_when: raspi_config__check_hostname.rc != 0
+    - name: Set hostname (S4)
+      ansible.builtin.command:
+        argv: >-
+          {{ ansible_check_mode | ternary(raspi_config__noop_argv,
+          ['raspi-config', 'nonint', 'do_hostname', raspi_config_hostname | string]) }}
+      register: raspi_config__change_hostname
+      changed_when: true
+      check_mode: false
+      when: (raspi_config__check_hostname.stdout | trim) != (raspi_config_hostname | string)
+      notify: Reboot
+    - name: Verify hostname (S4)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_hostname
+      register: raspi_config__verify_hostname
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_hostname is changed
+      failed_when: >-
+        raspi_config__verify_hostname.rc != 0 or
+        (raspi_config__verify_hostname.stdout | trim) != (raspi_config_hostname | string)
+  rescue:
+    - name: Report Hostname failure (S4)
+      ansible.builtin.fail:
+        msg: >-
+          Option S4 Hostname failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
 
-- name: Update hostname
-  ansible.builtin.command: raspi-config nonint do_hostname {{ raspi_config_hostname }}
-  changed_when: current_hostname.stdout != raspi_config_hostname
-  notify: Reboot
+# lightdm for S5 Boot (desktop) and S6 Auto Login (desktop part).
+# do_boot_target B2 needs /etc/init.d/lightdm, and the desktop auto login
+# setting lives in /etc/lightdm/lightdm.conf. The apt module reports ok when
+# lightdm is already installed. A failed install fails the host here, so S5
+# and S6 never run on it (10.7). The console auto login tag is not listed,
+# because S6a works without lightdm.
+- name: S5 S6 lightdm
+  when: >-
+    raspi_config_boot_behavior == 'desktop' or
+    (raspi_config_enable_desktop_autologin | bool)
   tags:
-  - raspi_config:system:hostname
+    - "raspi_config:system:boot_behavior"
+    - "raspi_config:system:desktop_autologin"
+  block:
+    - name: Install lightdm (S5, S6)
+      ansible.builtin.apt:
+        name: lightdm
+        state: present
+      register: raspi_config__install_lightdm
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+        - "raspi_config:system:desktop_autologin:disable"
+  rescue:
+    - name: Report lightdm failure (S5, S6)
+      ansible.builtin.fail:
+        msg: >-
+          lightdm could not be installed, so Options S5 Boot and S6 Auto Login
+          were not changed:
+          {{ ansible_failed_result.msg | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+        - "raspi_config:system:desktop_autologin:disable"
 
-# "S5 Boot / Auto Login" "Select boot into desktop or to command line" \
-- name: Install lightdm if booting to desktop
-  ansible.builtin.apt:
-    name: lightdm
-    state: present
-  when: raspi_config_boot_behavior == "desktop" or
-    raspi_config_boot_behavior == "desktop_autologin"
+# "S5 Boot" "Select boot into desktop or to command line" \
+# get_boot_cli prints 1 only when the default target is graphical.target and
+# lightdm is enabled, otherwise 0.
+- name: S5 Boot
+  vars:
+    raspi_config__boot_cli_desired: "{{ '1' if raspi_config_boot_behavior == 'desktop' else '0' }}"
   tags:
-  - raspi_config:system:boot_behavior
+    - "raspi_config:system:boot_behavior"
+  block:
+    - name: Read boot target (S5)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_boot_cli
+      register: raspi_config__check_boot_behavior
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_boot_behavior.rc != 0 or
+        (raspi_config__check_boot_behavior.stdout | trim) not in ['0', '1']
 
-# TODO figure out if there's a way to actually detect a change here
-#  so we don't need to reboot each time this step is run
-- name: Update boot behavior
-  ansible.builtin.command: raspi-config nonint do_boot_behaviour {{ raspi_config_boot_behavior_dict[raspi_config_boot_behavior] }}
-  notify: Reboot
+    - name: Set boot target (S5)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_boot_target',
+          'B2' if raspi_config_boot_behavior == 'desktop' else 'B1'] }}
+      register: raspi_config__change_boot_behavior
+      changed_when: true
+      check_mode: false
+      when: (raspi_config__check_boot_behavior.stdout | trim) != raspi_config__boot_cli_desired
+      notify: Reboot
+
+    - name: Verify boot target (S5)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_boot_cli
+      register: raspi_config__verify_boot_behavior
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - raspi_config__change_boot_behavior is changed
+      failed_when: >-
+        raspi_config__verify_boot_behavior.rc != 0 or
+        (raspi_config__verify_boot_behavior.stdout | trim) != raspi_config__boot_cli_desired
+  rescue:
+    - name: Report Boot failure (S5)
+      ansible.builtin.fail:
+        msg: >-
+          Option S5 Boot failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+
+# "S6 Auto Login" "Enable/disable automatic login" \
+# do_autologin takes one code for both parts: console + 2 x desktop
+# (0 none, 1 console, 2 desktop, 3 both). S6a keeps the desktop part at its
+# current value. S6b sets both parts to their desired values, so S6a and S6b
+# each change only their own part (Property 22). do_autologin acts on $USER,
+# so both Change_Tasks set the user environment.
+# lightdm counts as present when the package fact lists it or the install task
+# above changed (the package facts predate that install).
+
+# S6a: console auto login. Without lightdm the desktop part is off.
+- name: S6a Console Auto Login
+  vars:
+    raspi_config__lightdm_present: >-
+      {{ 'lightdm' in (ansible_facts.packages | default({}))
+      or (raspi_config__install_lightdm | default({})) is changed }}
+    raspi_config__console_autologin_current_desktop: >-
+      {{ 1 if (raspi_config__lightdm_present | bool)
+      and (raspi_config__check_console_autologin_desktop.stdout | default('1') | trim)
+      == raspi_config__options.desktop_autologin.true_output else 0 }}
   tags:
-  - raspi_config:system:boot_behavior
+    - "raspi_config:system:console_autologin"
+  block:
+    - name: Read console auto login state (S6a)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_autologin_cli
+      register: raspi_config__check_console_autologin
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_console_autologin.rc != 0 or
+        (raspi_config__check_console_autologin.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:system:console_autologin:enable"
+        - "raspi_config:system:console_autologin:disable"
+
+    - name: Read desktop auto login state for console auto login (S6a)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_autologin_desktop
+      register: raspi_config__check_console_autologin_desktop
+      changed_when: false
+      check_mode: false
+      when: raspi_config__lightdm_present | bool
+      failed_when: >-
+        raspi_config__check_console_autologin_desktop.rc != 0 or
+        (raspi_config__check_console_autologin_desktop.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:system:console_autologin:enable"
+        - "raspi_config:system:console_autologin:disable"
+
+    - name: Enable console auto login (S6a)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_autologin',
+          (1 + 2 * (raspi_config__console_autologin_current_desktop | int)) | string] }}
+      environment: "{{ raspi_config__user_env }}"
+      register: raspi_config__change_console_autologin_enable
+      changed_when: true
+      check_mode: false
+      when:
+        - raspi_config_enable_console_autologin
+        - (raspi_config__check_console_autologin.stdout | trim) != raspi_config__options.console_autologin.true_output
+      notify: Reboot
+      tags:
+        - "raspi_config:system:console_autologin:enable"
+
+    - name: Disable console auto login (S6a)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_autologin',
+          (0 + 2 * (raspi_config__console_autologin_current_desktop | int)) | string] }}
+      environment: "{{ raspi_config__user_env }}"
+      register: raspi_config__change_console_autologin_disable
+      changed_when: true
+      check_mode: false
+      when:
+        - not raspi_config_enable_console_autologin
+        - (raspi_config__check_console_autologin.stdout | trim) == raspi_config__options.console_autologin.true_output
+      notify: Reboot
+      tags:
+        - "raspi_config:system:console_autologin:disable"
+
+    - name: Verify console auto login state (S6a)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_autologin_cli
+      register: raspi_config__verify_console_autologin
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - >-
+          raspi_config__change_console_autologin_enable is changed or
+          raspi_config__change_console_autologin_disable is changed
+      failed_when: >-
+        raspi_config__verify_console_autologin.rc != 0 or
+        (raspi_config__verify_console_autologin.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_console_autologin.stdout | trim) == raspi_config__options.console_autologin.true_output)
+        != (raspi_config_enable_console_autologin | bool)
+      tags:
+        - "raspi_config:system:console_autologin:enable"
+        - "raspi_config:system:console_autologin:disable"
+  rescue:
+    - name: Report Console Auto Login failure (S6a)
+      ansible.builtin.fail:
+        msg: >-
+          Option S6a Console Auto Login failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:system:console_autologin:enable"
+        - "raspi_config:system:console_autologin:disable"
+
+# S6b: desktop auto login. Skipped when it is off and lightdm is absent (10.8).
+- name: S6b Desktop Auto Login
+  when: >-
+    (raspi_config_enable_desktop_autologin | bool) or
+    (raspi_config__lightdm_present | bool)
+  vars:
+    raspi_config__lightdm_present: >-
+      {{ 'lightdm' in (ansible_facts.packages | default({}))
+      or (raspi_config__install_lightdm | default({})) is changed }}
+    raspi_config__desktop_autologin_desired_console: >-
+      {{ 1 if (raspi_config_enable_console_autologin | bool) else 0 }}
+  tags:
+    - "raspi_config:system:desktop_autologin"
+  block:
+    - name: Read desktop auto login state (S6b)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_autologin_desktop
+      register: raspi_config__check_desktop_autologin
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_desktop_autologin.rc != 0 or
+        (raspi_config__check_desktop_autologin.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+        - "raspi_config:system:desktop_autologin:disable"
+
+    - name: Enable desktop auto login (S6b)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_autologin',
+          ((raspi_config__desktop_autologin_desired_console | int) + 2 * 1) | string] }}
+      environment: "{{ raspi_config__user_env }}"
+      register: raspi_config__change_desktop_autologin_enable
+      changed_when: true
+      check_mode: false
+      when:
+        - raspi_config_enable_desktop_autologin
+        - (raspi_config__check_desktop_autologin.stdout | trim) != raspi_config__options.desktop_autologin.true_output
+      notify: Reboot
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+
+    - name: Disable desktop auto login (S6b)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_autologin',
+          ((raspi_config__desktop_autologin_desired_console | int) + 2 * 0) | string] }}
+      environment: "{{ raspi_config__user_env }}"
+      register: raspi_config__change_desktop_autologin_disable
+      changed_when: true
+      check_mode: false
+      when:
+        - not raspi_config_enable_desktop_autologin
+        - (raspi_config__check_desktop_autologin.stdout | trim) == raspi_config__options.desktop_autologin.true_output
+      notify: Reboot
+      tags:
+        - "raspi_config:system:desktop_autologin:disable"
+
+    - name: Verify desktop auto login state (S6b)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_autologin_desktop
+      register: raspi_config__verify_desktop_autologin
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - >-
+          raspi_config__change_desktop_autologin_enable is changed or
+          raspi_config__change_desktop_autologin_disable is changed
+      failed_when: >-
+        raspi_config__verify_desktop_autologin.rc != 0 or
+        (raspi_config__verify_desktop_autologin.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_desktop_autologin.stdout | trim) == raspi_config__options.desktop_autologin.true_output)
+        != (raspi_config_enable_desktop_autologin | bool)
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+        - "raspi_config:system:desktop_autologin:disable"
+  rescue:
+    - name: Report Desktop Auto Login failure (S6b)
+      ansible.builtin.fail:
+        msg: >-
+          Option S6b Desktop Auto Login failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:system:desktop_autologin:enable"
+        - "raspi_config:system:desktop_autologin:disable"
 
 # "S7 Splash Screen" "Choose graphical splash screen or text boot" \
-- name: Make sure splash screen is installed
-  ansible.builtin.stat:
-    path: /usr/share/plymouth/themes/pix/pix.script
-  register: is_splash_installed
+# get_boot_splash prints 0 when the kernel command line has "splash", else 1.
+# do_boot_splash needs the Plymouth pix theme. Enabling without the theme
+# prints a message and skips the Change_Task (11.2). No reboot (not on the list).
+- name: S7 Splash Screen
   tags:
-  - raspi_config:system:splash_screen
-  - raspi_config:system:splash_screen:enable
-  - raspi_config:system:splash_screen:disable
+    - "raspi_config:system:splash_screen"
+  block:
+    - name: Read splash screen theme (S7)
+      ansible.builtin.stat:
+        path: /usr/share/plymouth/themes/pix/pix.script
+      register: raspi_config__check_splash_screen_theme
+      check_mode: false
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+        - "raspi_config:system:splash_screen:disable"
 
-- name: Get current splash screen status
-  ansible.builtin.command: raspi-config nonint get_boot_splash
-  register: splash_config
-  changed_when: false
-  when: is_splash_installed.stat.exists
-  tags:
-  - raspi_config:system:splash_screen
-  - raspi_config:system:splash_screen:enable
-  - raspi_config:system:splash_screen:disable
+    - name: Read splash screen state (S7)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_boot_splash
+      register: raspi_config__check_splash_screen
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_splash_screen.rc != 0 or
+        (raspi_config__check_splash_screen.stdout | trim) not in ['0', '1']
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+        - "raspi_config:system:splash_screen:disable"
 
-- name: Enable splash screen at boot
-  ansible.builtin.command: raspi-config nonint do_boot_splash 0
-  changed_when: splash_config.stdout|int == 1
-  when: raspi_config_enable_boot_splash_screen and
-    splash_config.stdout|int == 1
-  tags: 
-  - raspi_config:system:splash_screen
-  - raspi_config:system:splash_screen:enable
+    - name: Report missing splash screen theme (S7)
+      ansible.builtin.debug:
+        msg: >-
+          Option S7 Splash Screen (raspi_config_enable_boot_splash_screen) is
+          true, but the splash screen is not installed
+          (/usr/share/plymouth/themes/pix/pix.script is absent), so the role
+          skips the Option and leaves the boot command line unchanged.
+      when:
+        - raspi_config_enable_boot_splash_screen
+        - not raspi_config__check_splash_screen_theme.stat.exists
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+        - "raspi_config:system:splash_screen:disable"
 
-- name: Disable splash screen at boot
-  ansible.builtin.command: raspi-config nonint do_boot_splash 1
-  changed_when: splash_config.stdout|int == 0
-  when: is_splash_installed.stat.exists and
-    not raspi_config_enable_boot_splash_screen and
-    splash_config.stdout|int == 0
-  tags: 
-  - raspi_config:system:splash_screen
-  - raspi_config:system:splash_screen:disable
+    - name: Enable splash screen (S7)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_boot_splash', '0'] }}
+      register: raspi_config__change_splash_screen_enable
+      changed_when: true
+      check_mode: false
+      when:
+        - raspi_config_enable_boot_splash_screen
+        - raspi_config__check_splash_screen_theme.stat.exists
+        - (raspi_config__check_splash_screen.stdout | trim) != raspi_config__options.splash_screen.true_output
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+
+    - name: Disable splash screen (S7)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_boot_splash', '1'] }}
+      register: raspi_config__change_splash_screen_disable
+      changed_when: true
+      check_mode: false
+      when:
+        - not raspi_config_enable_boot_splash_screen
+        - (raspi_config__check_splash_screen.stdout | trim) == raspi_config__options.splash_screen.true_output
+      tags:
+        - "raspi_config:system:splash_screen:disable"
+
+    - name: Verify splash screen state (S7)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_boot_splash
+      register: raspi_config__verify_splash_screen
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - >-
+          raspi_config__change_splash_screen_enable is changed or
+          raspi_config__change_splash_screen_disable is changed
+      failed_when: >-
+        raspi_config__verify_splash_screen.rc != 0 or
+        (raspi_config__verify_splash_screen.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_splash_screen.stdout | trim) == raspi_config__options.splash_screen.true_output)
+        != (raspi_config_enable_boot_splash_screen | bool)
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+        - "raspi_config:system:splash_screen:disable"
+  rescue:
+    - name: Report Splash Screen failure (S7)
+      ansible.builtin.fail:
+        msg: >-
+          Option S7 Splash Screen failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:system:splash_screen:enable"
+        - "raspi_config:system:splash_screen:disable"
 
 # "S8 Power LED" "Set behaviour of power LED" \
 # TODO: can't be changed for Pi0
