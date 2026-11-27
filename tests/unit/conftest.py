@@ -14,7 +14,7 @@ Fixtures
 ``parsed_role``          ``taskparser.ParsedRole`` for ``tasks/``
 ``parsed_tasks``         flat list of ``ParsedTask``
 ``upstream_script``      text of the pinned Upstream_Script
-``upstream_functions``   names defined as ``name() {`` in the pinned Upstream_Script
+``upstream_functions``   names defined as ``name() {`` / ``name () {`` in the pinned Upstream_Script
 
 All fixtures are session scoped, so Hypothesis tests can use them without the
 function-scoped-fixture health check. Rendering helpers take the variables per
@@ -142,5 +142,5 @@ def upstream_script() -> str:
 
 @pytest.fixture(scope="session")
 def upstream_functions(upstream_script: str) -> frozenset[str]:
-    """Shell functions defined in the pinned Upstream_Script (``^name() {``)."""
-    return frozenset(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*)\(\)\s*\{", upstream_script, flags=re.MULTILINE))
+    """Shell functions defined in the pinned Upstream_Script (``^name() {`` or ``^name () {``)."""
+    return frozenset(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{", upstream_script, flags=re.MULTILINE))

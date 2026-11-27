@@ -280,47 +280,47 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - **Validates: Requirements 6.2, 6.3, 12.4, 12.5, 14.1, 14.3, 14.4, 17.3**
 
 - [ ] 11. Phase 1: Write the cross-cutting structural and decision tests
-  - [-] 11.1 Write property test for check output classification
+  - [x] 11.1 Write property test for check output classification
     - `tests/unit/test_p02_check_output.py`
     - **Property 2: Check output classification**
     - **Validates: Requirements 2.7, 2.8, 6.4, 15.4, 17.4**
 
-  - [-] 11.2 Write property test for boolean change decisions
+  - [x] 11.2 Write property test for boolean change decisions
     - `tests/unit/test_p03_boolean_change.py`
     - **Property 3: Change decision for boolean Options**
     - **Validates: Requirements 2.3, 2.4, 11.3, 11.5, 12.2, 12.4, 12.5, 13.1, 13.4, 13.5, 14.4, 16.2, 16.4, 16.7, 16.8, 17.1, 17.2**
 
-  - [-] 11.3 Write property test for value change decisions
+  - [x] 11.3 Write property test for value change decisions
     - `tests/unit/test_p04_value_change.py`
     - **Property 4: Change decision for value Options**
     - **Validates: Requirements 2.3, 2.4, 9.8, 10.3, 11.4, 12.3, 12.6, 12.7, 15.1, 15.2, 15.3, 15.4, 16.5, 16.6**
 
-  - [-] 11.4 Write property test for reboot notification
+  - [x] 11.4 Write property test for reboot notification
     - `tests/unit/test_p15_reboot_notify.py`
     - **Property 15: Reboot notification matches the reboot list**
     - **Validates: Requirements 7.1, 7.8, 13.2**
 
-  - [ ] 11.5 Write property test for tag structure
+  - [x] 11.5 Write property test for tag structure
     - `tests/unit/test_p16_tags.py`
     - **Property 16: Tag structure**
     - **Validates: Requirements 1.9, 3.1, 3.2, 3.3, 3.4, 3.5, 3.8**
 
-  - [~] 11.6 Write property test for tag selection
+  - [x] 11.6 Write property test for tag selection
     - `tests/unit/test_p17_tag_selection.py`; cross-check a sample of tags against `ansible-playbook --list-tasks --tags T`
     - **Property 17: Tag selection**
     - **Validates: Requirements 3.6, 3.7, 21.3**
 
-  - [~] 11.7 Write property test for read-only Check_Tasks and inert Change_Tasks
+  - [-] 11.7 Write property test for read-only Check_Tasks and inert Change_Tasks
     - `tests/unit/test_p18_check_mode.py`
     - **Property 18: Check_Tasks are read-only and Change_Tasks are inert in check mode**
     - **Validates: Requirements 1.9, 2.1, 2.2, 2.6**
 
-  - [~] 11.8 Write property test for upstream function names
+  - [x] 11.8 Write property test for upstream function names
     - `tests/unit/test_p19_upstream_functions.py`; compare against `tests/unit/fixtures/raspi-config-trixie`
     - **Property 19: Only upstream functions are called**
     - **Validates: Requirements 8.1, 8.2, 8.3**
 
-  - [~] 11.9 Write property test for secret handling
+  - [x] 11.9 Write property test for secret handling
     - `tests/unit/test_p20_secrets.py`
     - **Property 20: Secrets stay hidden**
     - **Validates: Requirements 9.2, 16.3**

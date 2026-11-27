@@ -74,7 +74,20 @@
     },
     "11.1 Write property test for check output classification": {
       "status": "passed",
-      "lastRunTimestamp": 1795750069576
+      "lastRunTimestamp": 1795781874528
+    },
+    "11.2 Write property test for boolean change decisions": {
+      "status": "passed",
+      "lastRunTimestamp": 1795781879017
+    },
+    "11.7 Write property test for read-only Check_Tasks and inert Change_Tasks": {
+      "status": "failed",
+      "failingExample": "test_check_and_verify_tasks_are_read_only: 11 Check/Verify tasks that use slurp/stat/find have no `changed_when: false` (Requirement 2.2, Property 18). Example: localization.yml raspi_config__check_locale (ansible.builtin.slurp): changed_when is None, must be false. Also affected: system.yml raspi_config__check_splash_screen_theme (stat); localization.yml raspi_config__check_localtime (stat), raspi_config__check_timezone (slurp), raspi_config__verify_locale (slurp), raspi_config__verify_localtime (stat), raspi_config__verify_timezone (slurp); advanced.yml raspi_config__check_desktop_backend_lightdm (stat), raspi_config__check_desktop_backend (slurp), raspi_config__check_desktop_backend_sessions (find), raspi_config__verify_desktop_backend (slurp). All other tests pass (360), including the Hypothesis argv check-mode/no-op property.",
+      "lastRunTimestamp": 1795782924433
+    },
+    "11.8 Write property test for upstream function names": {
+      "status": "passed",
+      "lastRunTimestamp": 1795783006034
     }
   },
   "executionHistory": {
@@ -1166,6 +1179,11 @@
         "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795711307368
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782369040
       }
     ],
     "11.2 Write property test for boolean change decisions": [
@@ -1183,6 +1201,21 @@
         "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795711307523
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781819237
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781819854
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782369610
       }
     ],
     "11.3 Write property test for value change decisions": [
@@ -1200,6 +1233,11 @@
         "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795711308277
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781816105
       }
     ],
     "11.4 Write property test for reboot notification": [
@@ -1217,6 +1255,11 @@
         "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795711308992
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781815874
       }
     ],
     "11.5 Write property test for tag structure": [
@@ -1234,6 +1277,16 @@
         "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795711309361
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781820086
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782372087
       }
     ],
     "11.6 Write property test for tag selection": [
@@ -1246,6 +1299,16 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706879217
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781824655
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782372282
       }
     ],
     "11.7 Write property test for read-only Check_Tasks and inert Change_Tasks": [
@@ -1258,6 +1321,46 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706879381
+      },
+      {
+        "executionId": "a510b80c-a895-48d6-a8d9-957d1d8ebaa0",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795781825053
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782372480
+      },
+      {
+        "executionId": "c2ae92e8-f952-422e-bc57-8d524837086f",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795784408968
+      },
+      {
+        "executionId": "d7120ebe-6025-47e2-8379-0ac16651904c",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795784884301
+      },
+      {
+        "executionId": "086d5b49-62e3-463c-a7b2-4bf0d45ed096",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795785331980
+      },
+      {
+        "executionId": "02ac18a0-f8d6-418a-8b63-5185657f5630",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795785886860
+      },
+      {
+        "executionId": "eeed2f67-eb56-4e56-8e58-e42865cf435d",
+        "chatSessionId": "sess_ea6e82e7-8cdc-499b-9cad-987a18e8673e",
+        "timestamp": 1795793376732
+      },
+      {
+        "executionId": "eeed2f67-eb56-4e56-8e58-e42865cf435d",
+        "chatSessionId": "sess_ea6e82e7-8cdc-499b-9cad-987a18e8673e",
+        "timestamp": 1795793382342
       }
     ],
     "11.8 Write property test for upstream function names": [
@@ -1270,6 +1373,26 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706879517
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782372619
+      },
+      {
+        "executionId": "051783af-3110-477b-a886-065527f7ab31",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782789528
+      },
+      {
+        "executionId": "051783af-3110-477b-a886-065527f7ab31",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782790054
+      },
+      {
+        "executionId": "051783af-3110-477b-a886-065527f7ab31",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795783150111
       }
     ],
     "11.9 Write property test for secret handling": [
@@ -1282,6 +1405,21 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706879653
+      },
+      {
+        "executionId": "3a059d99-9d37-4e90-9e6b-28829fa579f1",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782374146
+      },
+      {
+        "executionId": "051783af-3110-477b-a886-065527f7ab31",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795782790664
+      },
+      {
+        "executionId": "051783af-3110-477b-a886-065527f7ab31",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795783150321
       }
     ],
     "12. Checkpoint - Phase 1 complete": [

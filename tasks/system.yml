@@ -537,6 +537,7 @@
       ansible.builtin.stat:
         path: /usr/share/plymouth/themes/pix/pix.script
       register: raspi_config__check_splash_screen_theme
+      changed_when: false
       check_mode: false
       tags:
         - "raspi_config:system:splash_screen:enable"

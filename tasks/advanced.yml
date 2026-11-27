@@ -179,6 +179,7 @@
   ansible.builtin.stat:
     path: /etc/lightdm/lightdm.conf
   register: raspi_config__check_desktop_backend_lightdm
+  changed_when: false
   check_mode: false
   tags:
     - "raspi_config:advanced:desktop_backend"
@@ -222,6 +223,7 @@
       ansible.builtin.slurp:
         src: /etc/lightdm/lightdm.conf
       register: raspi_config__check_desktop_backend
+      changed_when: false
       check_mode: false
       tags:
         - "raspi_config:advanced:desktop_backend"
@@ -236,6 +238,7 @@
         file_type: file
         follow: true
       register: raspi_config__check_desktop_backend_sessions
+      changed_when: false
       check_mode: false
       tags:
         - "raspi_config:advanced:desktop_backend"
@@ -273,6 +276,7 @@
       ansible.builtin.slurp:
         src: /etc/lightdm/lightdm.conf
       register: raspi_config__verify_desktop_backend
+      changed_when: false
       check_mode: false
       when:
         - not ansible_check_mode
