@@ -63,6 +63,18 @@
     "8.7 Write property test for Wi-Fi and password input handling": {
       "status": "passed",
       "lastRunTimestamp": 1795708851820
+    },
+    "8.8 Write property test for auto login codes": {
+      "status": "passed",
+      "lastRunTimestamp": 1795710662642
+    },
+    "11.4 Write property test for reboot notification": {
+      "status": "passed",
+      "lastRunTimestamp": 1795711414977
+    },
+    "11.1 Write property test for check output classification": {
+      "status": "passed",
+      "lastRunTimestamp": 1795750069576
     }
   },
   "executionHistory": {
@@ -680,6 +692,16 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706874971
+      },
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710820208
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711296707
       }
     ],
     "8.7 Write property test for Wi-Fi and password input handling": [
@@ -714,6 +736,16 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706875227
+      },
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710435659
+      },
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710812425
       }
     ],
     "9.1 Convert D2 Screen Blanking in `tasks/display.yml`": [
@@ -1085,6 +1117,16 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795708396775
+      },
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710249850
+      },
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710429831
       }
     ],
     "10.14 Write property test for model gates and gate messages": [
@@ -1119,6 +1161,11 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706877382
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711307368
       }
     ],
     "11.2 Write property test for boolean change decisions": [
@@ -1131,6 +1178,11 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706877570
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711307523
       }
     ],
     "11.3 Write property test for value change decisions": [
@@ -1143,6 +1195,11 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706877720
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711308277
       }
     ],
     "11.4 Write property test for reboot notification": [
@@ -1155,6 +1212,11 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706877863
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711308992
       }
     ],
     "11.5 Write property test for tag structure": [
@@ -1167,6 +1229,11 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795706877986
+      },
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711309361
       }
     ],
     "11.6 Write property test for tag selection": [
@@ -1703,6 +1770,20 @@
         "executionId": "43b90754-f460-419d-843d-f73e60f051c1",
         "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
         "timestamp": 1795708236720
+      }
+    ],
+    "10. Phase 1: Convert the existing Performance, Localisation, and Advanced Options": [
+      {
+        "executionId": "9ff02607-1830-4b6d-aa1f-f0abd526c145",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795710429978
+      }
+    ],
+    "8. Phase 1: Convert the existing System Options": [
+      {
+        "executionId": "c5cd3520-6957-4d00-af04-d155eece53a5",
+        "chatSessionId": "sess_50cbae9f-56db-4feb-921a-5495df1322ea",
+        "timestamp": 1795711296862
       }
     ]
   }

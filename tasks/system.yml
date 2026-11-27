@@ -636,37 +636,99 @@
         - "raspi_config:system:splash_screen:disable"
 
 # "S8 Power LED" "Set behaviour of power LED" \
-# TODO: can't be changed for Pi0
-- name: Get current default LED behavior
-  ansible.builtin.command: raspi-config nonint get_leds
-  changed_when: false
-  register: led_status
+# get_leds prints 0 (flash during activity), 1 (always on), or -1 when the
+# Power LED cannot be changed on this model. -1 prints a message (ok) and
+# skips the Change_Tasks (6.4). No reboot (not on the list).
+- name: S8 Power LED
   tags:
-  - raspi_config:system:power_led
-  - raspi_config:system:power_led:enable
-  - raspi_config:system:power_led:disable
+    - "raspi_config:system:power_led"
+  block:
+    - name: Read Power LED state (S8)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_leds
+      register: raspi_config__check_power_led
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        raspi_config__check_power_led.rc != 0 or
+        (raspi_config__check_power_led.stdout | trim) not in ['0', '1', '-1']
+      tags:
+        - "raspi_config:system:power_led:enable"
+        - "raspi_config:system:power_led:disable"
 
-- name: Message about LED status
-  ansible.builtin.debug: 
-    msg: "It's not possible to update the LED behavior on this type of Raspberry Pi"
-  when: led_status.stdout|int == -1
-  tags:
-  - raspi_config:system:power_led
-  - raspi_config:system:power_led:enable
-  - raspi_config:system:power_led:disable
+    - name: Report unsupported Power LED (S8)
+      ansible.builtin.debug:
+        msg: >-
+          Option S8 Power LED (raspi_config_power_led_flash_during_activity)
+          cannot be changed on this host (get_leds returned -1), so the role
+          skips the Option and leaves the Power LED behaviour unchanged.
+      when: (raspi_config__check_power_led.stdout | trim) == '-1'
+      tags:
+        - "raspi_config:system:power_led:enable"
+        - "raspi_config:system:power_led:disable"
 
-- name: Power LED enable flash during activity 
-  ansible.builtin.command: raspi-config nonint do_leds 0
-  when: raspi_config_power_led_flash_during_activity and led_status.stdout|int > -1
-  changed_when: led_status.stdout|int == 1
-  tags: 
-  - raspi_config:system:power_led
-  - raspi_config:system:power_led:enable
-  
-- name: Power LED always on (disable flash during activity)
-  ansible.builtin.command: raspi-config nonint do_leds 1
-  changed_when: led_status.stdout|int == 0
-  when: not raspi_config_power_led_flash_during_activity and led_status.stdout|int > -1
-  tags: 
-  - raspi_config:system:power_led
-  - raspi_config:system:power_led:disable
+    - name: Enable Power LED flash during activity (S8)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_leds', '0'] }}
+      register: raspi_config__change_power_led_enable
+      changed_when: true
+      check_mode: false
+      when:
+        - raspi_config_power_led_flash_during_activity
+        - (raspi_config__check_power_led.stdout | trim) != '-1'
+        - (raspi_config__check_power_led.stdout | trim) != raspi_config__options.power_led.true_output
+      tags:
+        - "raspi_config:system:power_led:enable"
+
+    - name: Disable Power LED flash during activity (S8)
+      ansible.builtin.command:
+        argv: >-
+          {{ raspi_config__noop_argv if ansible_check_mode
+          else ['raspi-config', 'nonint', 'do_leds', '1'] }}
+      register: raspi_config__change_power_led_disable
+      changed_when: true
+      check_mode: false
+      when:
+        - not raspi_config_power_led_flash_during_activity
+        - (raspi_config__check_power_led.stdout | trim) == raspi_config__options.power_led.true_output
+      tags:
+        - "raspi_config:system:power_led:disable"
+
+    - name: Verify Power LED state (S8)
+      ansible.builtin.command:
+        argv:
+          - raspi-config
+          - nonint
+          - get_leds
+      register: raspi_config__verify_power_led
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - >-
+          raspi_config__change_power_led_enable is changed or
+          raspi_config__change_power_led_disable is changed
+      failed_when: >-
+        raspi_config__verify_power_led.rc != 0 or
+        (raspi_config__verify_power_led.stdout | trim) not in ['0', '1'] or
+        ((raspi_config__verify_power_led.stdout | trim) == raspi_config__options.power_led.true_output)
+        != (raspi_config_power_led_flash_during_activity | bool)
+      tags:
+        - "raspi_config:system:power_led:enable"
+        - "raspi_config:system:power_led:disable"
+  rescue:
+    - name: Report Power LED failure (S8)
+      ansible.builtin.fail:
+        msg: >-
+          Option S8 Power LED failed in '{{ ansible_failed_task.name }}':
+          rc={{ ansible_failed_result.rc | default('n/a') }}
+          stdout={{ ansible_failed_result.stdout | default('') }}
+          stderr={{ ansible_failed_result.stderr | default('') }}
+      tags:
+        - "raspi_config:system:power_led:enable"
+        - "raspi_config:system:power_led:disable"

@@ -428,11 +428,9 @@ raspi_config__valid_boot_behavior_not_removed: >-
 # profiles (the Option is gated off), any profile name of either model and
 # "None" is accepted, so a typo still fails.
 raspi_config__overclock_accepted: >-
-  {{ ['None'] + (
-  raspi_config__overclock_profiles[raspi_config__pi_model | default(-1) | int].keys() | list
+  {{ ['None'] + (raspi_config__overclock_profiles[raspi_config__pi_model | default(-1) | int].keys() | list
   if (raspi_config__pi_model | default(-1) | int) in raspi_config__overclock_profiles
-  else raspi_config__overclock_profiles.values() | map('list') | flatten | unique | list
-  ) }}
+  else raspi_config__overclock_profiles.values() | map('list') | flatten | unique | list) }}
 
 raspi_config__valid_overclock: >-
   {{ raspi_config_overclock_settings in raspi_config__overclock_accepted }}

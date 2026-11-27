@@ -241,6 +241,8 @@
         - "raspi_config:advanced:desktop_backend"
     # do_wayland's sed (s/^#\?user-session.*/.../) only rewrites lines that
     # start in column 1, so an indented effective line would never converge.
+    # Several unindented assignments need no special case: the sed rewrites
+    # all of them, so the last one also holds the expected name.
     - name: Check desktop backend line is editable (A7)
       ansible.builtin.fail:
         msg: >-

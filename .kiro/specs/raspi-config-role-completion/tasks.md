@@ -158,7 +158,7 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - Write the `when` and `failed_when` expressions so the harness from 1.2 can render them; later Options copy this shape
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.6, 2.7, 2.8, 2.9, 3.1, 3.2, 3.3, 13.1_
 
-- [ ] 8. Phase 1: Convert the existing System Options
+- [x] 8. Phase 1: Convert the existing System Options
   - [x] 8.1 Convert S1 Wireless LAN in `tasks/system.yml`
     - Replace the `wpa_cli` check with the NetworkManager Check_Task (`nmcli`, SSID and passphrase passed through `environment`, prints `0` or `1`); fail with a message when NetworkManager is inactive
     - Change_Task `do_wifi_ssid_passphrase` with SSID and passphrase as separate `argv` elements; `no_log: true` on every task; block skipped when the SSID is `""`
@@ -182,7 +182,7 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - Fix the enable condition; `stat` of `/usr/share/plymouth/themes/pix/pix.script`; message and skip when enabling without the theme
     - _Requirements: 11.1, 11.2_
 
-  - [~] 8.6 Convert S8 Power LED in `tasks/system.yml`
+  - [x] 8.6 Convert S8 Power LED in `tasks/system.yml`
     - `get_leds` with output map `0`, `1`, `-1`; `-1` prints the not-supported message (`ok`) and skips the Change_Tasks
     - _Requirements: 6.4, 11.3_
 
@@ -191,7 +191,7 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - **Property 31: Wi-Fi and password inputs are passed safely**
     - **Validates: Requirements 9.1, 9.7**
 
-  - [~] 8.8 Write property test for auto login codes
+  - [x] 8.8 Write property test for auto login codes
     - `tests/unit/test_p22_autologin.py`
     - **Property 22: Auto login codes change only their own part**
     - **Validates: Requirements 10.4, 10.5**
@@ -217,7 +217,7 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - `get_serial_cons` / `do_serial_cons` and `get_serial_hw` / `do_serial_hw`; both notify `Reboot`; no `get_serial` or `do_serial` call; values applied independently (C4)
     - _Requirements: 8.2, 13.4, 13.5, 13.9_
 
-- [ ] 10. Phase 1: Convert the existing Performance, Localisation, and Advanced Options
+- [x] 10. Phase 1: Convert the existing Performance, Localisation, and Advanced Options
   - [x] 10.1 Convert P1 Overclock in `tasks/performance.yml`
     - Model gate (1, 2) with gate message; Check_Task `get_config_var arm_freq /boot/firmware/config.txt` mapped through `raspi_config__overclock_profiles`; unknown `arm_freq` fails; `do_overclock <profile>`; notify `Reboot`; remove the templated task name
     - _Requirements: 2.7, 6.2, 6.3, 14.1_
@@ -269,7 +269,7 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - **Property 29: Expand file system decision**
     - **Validates: Requirements 16.1**
 
-  - [ ] 10.13 Write property test for desktop backend session names
+  - [x] 10.13 Write property test for desktop backend session names
     - `tests/unit/test_p30_desktop_backend.py`
     - **Property 30: Desktop backend session names**
     - **Validates: Requirements 16.5**
@@ -280,27 +280,27 @@ Every Option uses the pattern from the design: a `block` carrying the base tag `
     - **Validates: Requirements 6.2, 6.3, 12.4, 12.5, 14.1, 14.3, 14.4, 17.3**
 
 - [ ] 11. Phase 1: Write the cross-cutting structural and decision tests
-  - [~] 11.1 Write property test for check output classification
+  - [-] 11.1 Write property test for check output classification
     - `tests/unit/test_p02_check_output.py`
     - **Property 2: Check output classification**
     - **Validates: Requirements 2.7, 2.8, 6.4, 15.4, 17.4**
 
-  - [~] 11.2 Write property test for boolean change decisions
+  - [-] 11.2 Write property test for boolean change decisions
     - `tests/unit/test_p03_boolean_change.py`
     - **Property 3: Change decision for boolean Options**
     - **Validates: Requirements 2.3, 2.4, 11.3, 11.5, 12.2, 12.4, 12.5, 13.1, 13.4, 13.5, 14.4, 16.2, 16.4, 16.7, 16.8, 17.1, 17.2**
 
-  - [~] 11.3 Write property test for value change decisions
+  - [-] 11.3 Write property test for value change decisions
     - `tests/unit/test_p04_value_change.py`
     - **Property 4: Change decision for value Options**
     - **Validates: Requirements 2.3, 2.4, 9.8, 10.3, 11.4, 12.3, 12.6, 12.7, 15.1, 15.2, 15.3, 15.4, 16.5, 16.6**
 
-  - [~] 11.4 Write property test for reboot notification
+  - [-] 11.4 Write property test for reboot notification
     - `tests/unit/test_p15_reboot_notify.py`
     - **Property 15: Reboot notification matches the reboot list**
     - **Validates: Requirements 7.1, 7.8, 13.2**
 
-  - [~] 11.5 Write property test for tag structure
+  - [ ] 11.5 Write property test for tag structure
     - `tests/unit/test_p16_tags.py`
     - **Property 16: Tag structure**
     - **Validates: Requirements 1.9, 3.1, 3.2, 3.3, 3.4, 3.5, 3.8**
